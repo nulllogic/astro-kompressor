@@ -9,6 +9,9 @@
     "type": "git",
     "url": "git@github.com:nulllogic/astro-kompressor.git"
   },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org"
+  },
   "author": "NullLogic",
   "license": "MIT",
   "bugs": {
