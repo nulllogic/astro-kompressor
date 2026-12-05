@@ -1,16 +1,12 @@
 {
   "name": "@nulllogic/astro-kompressor",
   "version": "0.0.1",
+  "private": false,
   "description": "Astro optimization & compressing plugin",
   "type": "module",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "repository": {
     "type": "git",
     "url": "git@github.com:nulllogic/astro-kompressor.git"
-  },
-  "publishConfig": {
-    "registry": "https://registry.npmjs.org"
   },
   "author": "NullLogic",
   "license": "MIT",
@@ -37,5 +33,10 @@
   "devDependencies": {
     "astro": "^7.4.14",
     "typescript": "^7.0.2"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "registry": "https://registry.npmjs.org"
   }
 }
