@@ -1,6 +1,6 @@
 {
   "name": "@nulllogic/astro-kompressor",
-  "version": "0.0.1",
+  "version": "0.2.0",
   "private": false,
   "description": "Astro integration: image optimization with imgproxy (CDN-ready, original folder structure) and SVG optimization with SVGO",
   "type": "module",
