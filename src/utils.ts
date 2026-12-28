@@ -49,6 +49,13 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+/** Size change as a signed percentage, e.g. "−34.2%" (smaller) or "+5.0%" (larger). */
+export function sizeChange(original: number, optimized: number): string {
+  if (original === 0) return "0%";
+  const pct = ((optimized - original) / original) * 100;
+  return `${pct < 0 ? "−" : "+"}${Math.abs(pct).toFixed(1)}%`;
+}
+
 /** Savings as a percentage string, e.g. "34.2%". */
 export function savingsPct(original: number, optimized: number): string {
   if (original === 0) return "0%";

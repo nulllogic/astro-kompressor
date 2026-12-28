@@ -16,7 +16,7 @@
  * Astro's base service; only the URLs come from here.
  */
 import {createHash} from "node:crypto";
-import {access, readFile} from "node:fs/promises";
+import {readFile, stat} from "node:fs/promises";
 import path from "node:path";
 
 import type {AstroConfig, ExternalImageService, ImageTransform} from "astro";
@@ -25,12 +25,18 @@ import {baseService} from "astro/assets";
 import type {ImageServiceConfig} from "../types.js";
 import {createLimiter, writeFileAtomic} from "../utils.js";
 import {imgproxyPath, processingOptions} from "./imgproxy.js";
+import {recordVariant} from "./report.js";
 
 type ImageConfig = AstroConfig["image"] & { service: { config: ImageServiceConfig } };
 
-// Shared by all pages of a build: one render per variant, one hash per source
+interface SourceInfo {
+  hash: string;
+  size: number;
+}
+
+// Shared by all pages of a build: one render per variant, one read per source
 const variants = new Map<string, Promise<void>>();
-const hashes = new Map<string, Promise<string>>();
+const sources = new Map<string, Promise<SourceInfo>>();
 let limit: ReturnType<typeof createLimiter> | undefined;
 
 const service: ExternalImageService<ImageServiceConfig> = {
@@ -54,7 +60,7 @@ const service: ExternalImageService<ImageServiceConfig> = {
     // SVG is vector: served as is (SVGO optimizes it after the build)
     if (format === "svg") {
       if (!isBuild) return src.src;
-      const target = cdnPath(config, source, "", "svg", shortHash(await fileHash(fsPath)));
+      const target = cdnPath(config, source, "", "svg", shortHash((await readSource(fsPath)).hash));
       await once(target, () => copyOriginal(config, fsPath, target));
       return joinUrl(config.cdn.url, target);
     }
@@ -65,9 +71,9 @@ const service: ExternalImageService<ImageServiceConfig> = {
     if (!isBuild) return trimSlash(config.imgproxy.publicUrl) + urlPath;
 
     const size = options.height ? `${options.width}x${options.height}` : `${options.width}w`;
-    const hash = shortHash(await fileHash(fsPath) + processing);
-    const target = cdnPath(config, source, `-${size}`, format, hash);
-    await once(target, () => render(config, urlPath, target));
+    const original = await readSource(fsPath);
+    const target = cdnPath(config, source, `-${size}`, format, shortHash(original.hash + processing));
+    await once(target, () => render(config, urlPath, target, source, original.size));
     return joinUrl(config.cdn.url, target);
   },
 };
@@ -87,12 +93,16 @@ function cdnPath(config: ImageServiceConfig, source: string, suffix: string, for
   return path.posix.join(dir, `${name}${suffix}.${hash}.${format}`);
 }
 
-async function render(config: ImageServiceConfig, urlPath: string, target: string) {
+async function render(config: ImageServiceConfig, urlPath: string, target: string, source: string, sourceSize: number) {
   const file = path.join(config.cdn.outDir, target);
-  if (await exists(file)) return;
+  const report = (after: number, reused: boolean) =>
+    config.reportFile ? recordVariant(config.reportFile, {source, target, before: sourceSize, after, reused}) : undefined;
+
+  const existing = await fileSize(file);
+  if (existing !== undefined) return report(existing, true);
 
   limit ??= createLimiter(config.imgproxy.concurrency);
-  await limit(async () => {
+  const size = await limit(async () => {
     const url = trimSlash(config.imgproxy.url) + urlPath;
     let response: Response;
     try {
@@ -103,13 +113,16 @@ async function render(config: ImageServiceConfig, urlPath: string, target: strin
     if (!response.ok) {
       throw new Error(`[astro-kompressor] imgproxy ${response.status} for ${target}: ${await response.text()}`);
     }
-    await writeFileAtomic(file, new Uint8Array(await response.arrayBuffer()));
+    const data = new Uint8Array(await response.arrayBuffer());
+    await writeFileAtomic(file, data);
+    return data.byteLength;
   });
+  await report(size, false);
 }
 
 async function copyOriginal(config: ImageServiceConfig, fsPath: string, target: string) {
   const file = path.join(config.cdn.outDir, target);
-  if (await exists(file)) return;
+  if (await fileSize(file) !== undefined) return;
   await writeFileAtomic(file, await readFile(fsPath));
 }
 
@@ -122,11 +135,11 @@ function once(key: string, task: () => Promise<void>) {
   return promise;
 }
 
-function fileHash(fsPath: string) {
-  let promise = hashes.get(fsPath);
+function readSource(fsPath: string) {
+  let promise = sources.get(fsPath);
   if (!promise) {
-    promise = readFile(fsPath).then((data) => createHash("sha256").update(data).digest("hex"));
-    hashes.set(fsPath, promise);
+    promise = readFile(fsPath).then((data) => ({hash: createHash("sha256").update(data).digest("hex"), size: data.byteLength}));
+    sources.set(fsPath, promise);
   }
   return promise;
 }
@@ -135,8 +148,9 @@ function shortHash(value: string) {
   return createHash("sha256").update(value).digest("hex").slice(0, 8);
 }
 
-function exists(file: string) {
-  return access(file).then(() => true, () => false);
+/** Size of a file, or undefined when it does not exist */
+function fileSize(file: string) {
+  return stat(file).then((s) => s.size, () => undefined);
 }
 
 function joinUrl(base: string, target: string) {

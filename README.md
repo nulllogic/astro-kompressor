@@ -50,6 +50,8 @@
   - [CDN layout and caching](#cdn-layout)
   - [Running imgproxy](#imgproxy)
 - [SVG optimization](#svg)
+- [Build output](#build-output)
+- [AI assistants](#ai)
 - [Options](#options)
 - [Roadmap](#roadmap)
 - [Development](#development)
@@ -229,7 +231,7 @@ services:
 
 ## ┌ ✒️ SVG optimization ┐
 
-All SVG files in the build output are optimized with [SVGO](https://svgo.dev) (multipass). A file is only rewritten when it gets smaller. Totals are logged at the end of the build; set `verbose: true` to log every file.
+All SVG files in the build output are optimized with [SVGO](https://svgo.dev) (multipass). A file is only rewritten when it gets smaller. Every file and the totals are [logged](#build-output) at the end of the build.
 
 - `svg: true` (the default) runs SVGO's `preset-default` **without `inlineStyles`**. That plugin would drop `@media` rules, such as `prefers-color-scheme` in self-adaptive favicons.
 - Pass an SVGO config to choose the plugins yourself. Your `plugins` replace the default list:
@@ -246,6 +248,75 @@ kompressor({
 ```
 
 - `svg: false` turns it off.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<hr />
+
+<a id="build-output"></a>
+
+## ┌ 📊 Build output ┐
+
+After `astro build`, astro-kompressor logs every processed file and how much smaller it got: image variants grouped by their source, pruned originals and SVG files.
+
+```
+[astro-kompressor] images: 2 image(s) (3.38 MB) → 5 variant(s) (314.5 KB), 3 rendered, 2 reused; variants are 97.7% smaller than their originals
+[astro-kompressor]   src/assets/chart.png (20.4 KB)
+[astro-kompressor]     ▶ chart-400x267.baaedf5a.webp             490 B   −97.7%
+[astro-kompressor]   src/assets/photos/cover.jpg (3.36 MB)
+[astro-kompressor]     ▶ photos/cover-640x427.79a1a86d.avif    12.9 KB   −99.6%  (reused)
+[astro-kompressor]     ▶ photos/cover-640x427.aa2fd3fe.webp    10.9 KB   −99.7%  (reused)
+[astro-kompressor]     ▶ photos/cover-1280x853.93b29184.avif  124.5 KB   −96.4%
+[astro-kompressor]     ▶ photos/cover-1280x853.c9e1a51a.webp  165.7 KB   −95.2%
+[astro-kompressor] images: removed 2 unused original(s) from _astro/, kept 0
+[astro-kompressor]   - _astro/chart.C4PFqNEL.png
+[astro-kompressor]   - _astro/cover.BSKuCp-J.jpg
+[astro-kompressor] svg: 1 file(s) 325 B → 206 B (saved 36.6%)
+[astro-kompressor]   ▶ favicon.svg  325 B → 206 B  −36.6%
+```
+
+`(reused)` marks variants that were already in `cdn.outDir` from an earlier build and were not rendered again.
+
+Too much for a big site? Keep only the totals, or turn the log off:
+
+```js
+kompressor({
+  logging: 'summary',   // true (default) | 'summary' | false
+});
+```
+
+Warnings, such as an SVG that SVGO can't parse, are always shown.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<hr />
+
+<a id="ai"></a>
+
+## ┌ 🤖 AI assistants ┐
+
+Every build writes a JSON report with each optimized file, its size before and after, and the totals:
+
+```
+.astro/integrations/astro-kompressor/report.json
+```
+
+It is not part of the build output, so it is never deployed. To let coding agents find it by themselves, turn on `agentsMd`:
+
+```js
+kompressor({
+  agentsMd: true,
+});
+```
+
+The build then adds a short block to the `AGENTS.md` in your project root (or creates the file). It tells the assistant where the report is and how to show it. Everything outside the block's markers stays as it is. Now you can ask:
+
+> What did astro-kompressor save in the last build?
+
+- **Claude Code** reads `AGENTS.md` by itself (v2.1.277 or later) if the folder has no `CLAUDE.md`. If you have one, add the line `@AGENTS.md` to it. The build reminds you, but never edits `CLAUDE.md`.
+- **Claude or ChatGPT in the browser** can't see your project: upload `report.json` to the chat. The instructions are included in the file.
+
+To write no report, set `report: false`.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -268,7 +339,9 @@ kompressor({
 | `images.quality` | imgproxy default | Quality (1–100) when an image has no `quality` prop |
 | `images.pruneOriginals` | `true` | Delete unused originals from `_astro/` |
 | `svg` | `true` | `false`, `true` or an SVGO config |
-| `verbose` | `false` | Log every file |
+| `report` | `true` | Write the [JSON report](#ai) |
+| `agentsMd` | `false` | Add instructions for AI assistants to `AGENTS.md` (needs `report`) |
+| `logging` | `true` | `true` logs every file and the totals, `"summary"` only the totals, `false` nothing |
 
 All options are typed: your editor will autocomplete them and show their docs.
 

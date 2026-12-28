@@ -17,11 +17,38 @@ export interface KompressorOptions {
   svg?: SvgOptions | boolean;
 
   /**
-   * Log every optimized file, not only the totals.
+   * What to log after the build:
+   * - `true`: every processed file (image variants with their source, SVG files,
+   *   pruned originals) with the size before and after, plus the totals
+   * - `"summary"`: only the totals
+   * - `false`: nothing (warnings are still shown)
+   * @default true
+   */
+  logging?: LoggingMode;
+
+  /**
+   * Write a JSON report of the build to `.astro/integrations/astro-kompressor/report.json`:
+   * every SVG file and image variant with its size before and after, plus the totals.
+   * It is outside the build output, so it is not deployed.
+   * @default true
+   */
+  report?: boolean;
+
+  /**
+   * Add instructions for AI assistants (Claude, Codex, Cursor, …) to the `AGENTS.md` in
+   * the project root, so they can find and present the report. Only the block between
+   * the astro-kompressor markers is written, the rest of the file is kept. Needs `report`.
    * @default false
+   */
+  agentsMd?: boolean;
+
+  /**
+   * @deprecated Use `logging`: `verbose: true` is `logging: true`, `verbose: false` is `logging: "summary"`.
    */
   verbose?: boolean;
 }
+
+export type LoggingMode = boolean | "summary";
 
 export interface ImagesOptions {
   imgproxy: ImgproxyOptions;
@@ -120,4 +147,6 @@ export interface ImageServiceConfig {
   cdn: Required<CdnOptions>;
   stripPrefixes: string[];
   quality?: number;
+  /** File the service appends rendered variants to (see images/report.ts); unset when logging and the report are off */
+  reportFile?: string;
 }
